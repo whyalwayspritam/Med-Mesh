@@ -26,10 +26,17 @@ jobs:
             set +o pipefail
             yes | "$SDK_MGR" --licenses >/dev/null 2>&1 || true
           fi
-          ls -la "$SDK_DIR/licenses" || true
 
-      - name: Restore debug keystore
+      - name: Configure Google Services & Debug Keystore
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
+          if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          fi
+          if [ ! -f app/google-services.json ]; then
+            echo "⚠️ Warning: app/google-services.json is not in this repository. Add it (or set GOOGLE_SERVICES_JSON secret) so Firebase & Google Sign-In work in the APK." >> "$GITHUB_STEP_SUMMARY"
+          fi
           if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
             base64 -d debug.keystore.base64 > debug.keystore
           elif [ ! -f debug.keystore ]; then
@@ -44,7 +51,7 @@ jobs:
       - name: Build Debug APK
         run: |
           set -o pipefail
-          if ! gradle :app:assembleDebug --no-daemon --console=plain -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" 2>&1 | tee build.log; then
+          if ! gradle :app:assembleDebug --no-daemon --no-build-cache --console=plain -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" 2>&1 | tee build.log; then
             echo "### Build Error Details" >> "$GITHUB_STEP_SUMMARY"
             echo '```text' >> "$GITHUB_STEP_SUMMARY"
             grep -A 40 "FAILURE:" build.log >> "$GITHUB_STEP_SUMMARY" || tail -n 60 build.log >> "$GITHUB_STEP_SUMMARY"
