@@ -21,13 +21,10 @@ jobs:
       - name: Set up Android SDK & Accept Licenses
         uses: android-actions/setup-android@v3
 
-      - name: Accept Android SDK licenses
+      - name: Ensure all Android SDK licenses accepted
         run: |
-          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          mkdir -p "$SDK_DIR/licenses"
-          printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\nd56f5187479451eabf01fb78af6dfcb131a6481e\n" > "$SDK_DIR/licenses/android-sdk-license"
-          if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
-            yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          if command -v sdkmanager >/dev/null 2>&1; then
+            (yes || true) | sdkmanager --licenses >/dev/null 2>&1 || true
           fi
 
       - name: Restore debug keystore
@@ -44,7 +41,15 @@ jobs:
           gradle-version: 9.3.1
 
       - name: Build Debug APK
-        run: gradle :app:assembleDebug --no-daemon --stacktrace --console=plain -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8"
+        run: |
+          set -o pipefail
+          if ! gradle :app:assembleDebug --no-daemon --stacktrace --console=plain -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" 2>&1 | tee build.log; then
+            echo "### Build Error Details" >> "$GITHUB_STEP_SUMMARY"
+            echo '```text' >> "$GITHUB_STEP_SUMMARY"
+            tail -n 60 build.log >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
 
       - name: Upload MedMesh APK
         uses: actions/upload-artifact@v4
