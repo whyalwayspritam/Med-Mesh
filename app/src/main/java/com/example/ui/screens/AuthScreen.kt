@@ -247,6 +247,12 @@ fun AuthScreen(
                 AuthLoginMode.ADMIN_LOGIN -> ElderGold
             }
 
+            val diagText = remember(context) {
+                val webReady = resolveDefaultWebClientId(context) != null
+                val sha1 = getAppSigningSha1(context) ?: "Unavailable"
+                "Config: ${if (webReady) "Ready" else "MISSING"} • SHA-1: $sha1"
+            }
+
             if (errorMessage != null) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -254,12 +260,21 @@ fun AuthScreen(
                     border = BorderStroke(1.dp, CrimsonCoral),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = errorMessage.orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextPrimary,
-                        modifier = Modifier.padding(12.dp)
-                    )
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = errorMessage.orEmpty(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = diagText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ElderGold
+                        )
+                    }
                 }
             }
 
@@ -506,13 +521,8 @@ fun AuthScreen(
                 textAlign = TextAlign.Center
             )
 
-            val diagText = remember(context) {
-                val webReady = resolveDefaultWebClientId(context) != null
-                val sha1 = getAppSigningSha1(context) ?: "Unavailable"
-                "Auth Config: ${if (webReady) "Ready" else "MISSING"} • SHA-1: $sha1"
-            }
             Text(
-                text = diagText,
+                text = "Auth $diagText",
                 style = MaterialTheme.typography.labelSmall,
                 color = TextSecondary.copy(alpha = 0.72f),
                 textAlign = TextAlign.Center
