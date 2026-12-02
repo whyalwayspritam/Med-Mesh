@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -31,6 +32,8 @@ fun PatientVaultScreen(
     showPharmacistChat: Boolean,
     showLabBooking: Boolean,
     showAbhaSync: Boolean,
+    onOpenAddMedicine: () -> Unit,
+    onDeleteCustomMedicine: (String) -> Unit,
     onDonateItem: (String) -> Unit,
     onLogVital: (String, String, String) -> Unit,
     onSelectHerb: (String) -> Unit,
@@ -54,17 +57,35 @@ fun PatientVaultScreen(
     ) {
         // Home First-Aid & Expiry Vault
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "HOME CABINET & EXPIRY VAULT",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = TextSecondary
-                )
-                Text("CDSCO Recall Guard ON", style = MaterialTheme.typography.labelSmall, color = BioluminescentEmerald)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "HOME CABINET & EXPIRY VAULT",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = TextSecondary
+                    )
+                    Text("CDSCO Recall Guard ON", style = MaterialTheme.typography.labelSmall, color = BioluminescentEmerald)
+                }
+                Button(
+                    onClick = onOpenAddMedicine,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("vault_add_medicine_button"),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = BioluminescentEmerald,
+                        contentColor = ObsidianCanvas
+                    )
+                ) {
+                    Icon(Icons.Filled.Medication, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("+ Add Medicine to Cabinet & Schedule", fontWeight = FontWeight.Bold)
+                }
             }
         }
 
@@ -73,6 +94,7 @@ fun PatientVaultScreen(
             val borderColor = when {
                 item.cdscoRecallAlert != null -> CrimsonCoral
                 expiryWarning -> ClinicalAmber
+                item.isCustom -> BioluminescentEmerald.copy(alpha = 0.6f)
                 else -> SubtleBorder
             }
 
@@ -83,26 +105,52 @@ fun PatientVaultScreen(
                     verticalAlignment = Alignment.Top
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(item.name, style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(item.name, style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                            if (item.isCustom) {
+                                Text(
+                                    text = "Added",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = ElectricCyan
+                                )
+                            }
+                        }
                         Text(
                             text = "${item.salt} • ${item.tabletsLeft}/${item.totalTablets} units left",
                             style = MaterialTheme.typography.labelMedium,
                             color = TextSecondary
                         )
                     }
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (expiryWarning) AmberDim else EmeraldDim
-                    ) {
-                        Text(
-                            text = "${item.daysToExpiry}d to expiry",
-                            style = TabularNumberStyle.copy(
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (expiryWarning) ClinicalAmber else BioluminescentEmerald
-                            ),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (expiryWarning) AmberDim else EmeraldDim
+                        ) {
+                            Text(
+                                text = "${item.daysToExpiry}d to expiry",
+                                style = TabularNumberStyle.copy(
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (expiryWarning) ClinicalAmber else BioluminescentEmerald
+                                ),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                        if (item.isCustom) {
+                            IconButton(
+                                onClick = { onDeleteCustomMedicine(item.id) },
+                                modifier = Modifier.testTag("delete_med_${item.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.DeleteOutline,
+                                    contentDescription = "Remove Medicine",
+                                    tint = CrimsonCoral
+                                )
+                            }
+                        }
                     }
                 }
 

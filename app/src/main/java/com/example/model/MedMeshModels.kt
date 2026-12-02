@@ -142,7 +142,22 @@ data class CabinetItem(
     val storageRule: String,
     val cdscoRecallAlert: String? = null,
     val ngoEligible: Boolean = false,
-    val donated: Boolean = false
+    val donated: Boolean = false,
+    val isCustom: Boolean = false
+)
+
+data class UserMedicineRecord(
+    val id: String = "",
+    val userId: String = "",
+    val name: String = "",
+    val salt: String = "",
+    val dosage: String = "1 tab daily",
+    val period: String = "MORNING",
+    val tabletsLeft: Int = 10,
+    val totalTablets: Int = 10,
+    val daysToExpiry: Int = 180,
+    val storageRule: String = "Store below 25°C in a dry place",
+    val addToDailyGuard: Boolean = true
 )
 
 data class VitalRecord(

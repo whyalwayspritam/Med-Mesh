@@ -257,9 +257,9 @@ private fun UsersManagementTab(
                         contentColor = ObsidianCanvas
                     )
                 ) {
-                    Icon(Icons.Filled.PersonAdd, contentDescription = "Create User", modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.PersonAdd, contentDescription = "Add User", modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Create", fontWeight = FontWeight.Bold)
+                    Text("Add User", fontWeight = FontWeight.Bold)
                 }
             }
         }

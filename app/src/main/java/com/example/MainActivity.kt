@@ -30,9 +30,11 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.ai.configureAppCheck
 import com.example.data.AdminRepository
+import com.example.data.MedicineRepository
 import com.example.model.AppRole
 import com.example.model.PatientTab
 import com.example.model.PendingAuthIntent
+import com.example.ui.components.AddMedicineDialog
 import com.example.ui.components.ApiStatusBottomSheet
 import com.example.ui.components.GlassCard
 import com.example.ui.components.MedMeshTopHeader
@@ -121,6 +123,7 @@ private fun MedMeshAuthenticatedApp(
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val adminRepository = remember(context) { AdminRepository(context.applicationContext) }
+    val medicineRepository = remember(context) { MedicineRepository(context.applicationContext) }
 
     val viewModel: MedMeshViewModel = viewModel(
         key = currentUserId,
@@ -128,6 +131,7 @@ private fun MedMeshAuthenticatedApp(
             initializer {
                 MedMeshViewModel(
                     adminRepository = adminRepository,
+                    medicineRepository = medicineRepository,
                     currentUserId = currentUserId
                 )
             }
@@ -136,6 +140,7 @@ private fun MedMeshAuthenticatedApp(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val telemetry by viewModel.telemetry.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    var showLogoutConfirm by remember { mutableStateOf(false) }
 
     LaunchedEffect(currentUserId, pendingAuthIntent) {
         viewModel.syncAuthenticatedSession(pendingAuthIntent)
@@ -250,7 +255,8 @@ private fun MedMeshAuthenticatedApp(
                         availableRoles = availableRoles,
                         telemetry = telemetry,
                         onSelectRole = viewModel::selectRole,
-                        onOpenApiDrawer = { viewModel.toggleApiDrawer(true) }
+                        onOpenApiDrawer = { viewModel.toggleApiDrawer(true) },
+                        onLogoutClick = { showLogoutConfirm = true }
                     )
                 },
                 bottomBar = {
@@ -327,6 +333,9 @@ private fun MedMeshAuthenticatedApp(
                                         activePills = state.activePatientPills,
                                         outbreakAlerts = state.outbreakAlerts,
                                         globalAnnouncement = state.appConfig.globalAnnouncement,
+                                        isAdmin = state.isAdmin,
+                                        onOpenAdminConsole = { viewModel.selectRole(AppRole.ADMIN) },
+                                        onOpenAddMedicine = { viewModel.openAddMedicineDialog() },
                                         onOpenScanner = {
                                             viewModel.setScannerSubTab(ScannerSubTab.MEDICINE_XRAY)
                                             viewModel.selectPatientTab(PatientTab.SCANNER)
@@ -364,6 +373,12 @@ private fun MedMeshAuthenticatedApp(
                                         onLanguageChange = viewModel::selectLanguage,
                                         onLabInputChange = viewModel::updateLabInputText,
                                         onTranslateLabText = viewModel::translateLabReportText,
+                                        onAddScannedMedicine = { med ->
+                                            viewModel.openAddMedicineDialog(
+                                                prefillName = med.brandName,
+                                                prefillSalt = med.saltComposition
+                                            )
+                                        },
                                         onNotify = viewModel::showMessage
                                     )
                                     PatientTab.MESH -> PatientMeshScreen(
@@ -395,6 +410,8 @@ private fun MedMeshAuthenticatedApp(
                                         showPharmacistChat = state.showPharmacistChatSheet,
                                         showLabBooking = state.showLabBookingSheet,
                                         showAbhaSync = state.showAbhaSyncSheet,
+                                        onOpenAddMedicine = { viewModel.openAddMedicineDialog() },
+                                        onDeleteCustomMedicine = viewModel::deleteCustomMedicine,
                                         onDonateItem = viewModel::donateCabinetItem,
                                         onLogVital = viewModel::logNewVital,
                                         onSelectHerb = viewModel::selectHerb,
@@ -419,6 +436,7 @@ private fun MedMeshAuthenticatedApp(
                                 onTogglePillTaken = viewModel::toggleElderPillTaken,
                                 onSimulateStripScan = viewModel::simulateElderStripScan,
                                 onTriggerAutoRefill = viewModel::triggerElderAutoRefill,
+                                onOpenAddMedicine = { viewModel.openAddMedicineDialog() },
                                 onNotify = viewModel::showMessage
                             )
 
@@ -467,6 +485,11 @@ private fun MedMeshAuthenticatedApp(
                 ApiStatusBottomSheet(
                     telemetry = telemetry,
                     userEmail = userEmail,
+                    isAdmin = state.isAdmin,
+                    onOpenAdminConsole = {
+                        viewModel.toggleApiDrawer(false)
+                        viewModel.selectRole(AppRole.ADMIN)
+                    },
                     onSignOut = {
                         viewModel.toggleApiDrawer(false)
                         signOutFromGoogle(
@@ -488,6 +511,54 @@ private fun MedMeshAuthenticatedApp(
                     onRecordingChanged = viewModel::setRecordingVoice,
                     onSubmitQuery = viewModel::submitVoiceQuery,
                     onDismiss = { viewModel.setVoiceSheetOpen(false) }
+                )
+            }
+
+            if (state.showAddMedicineDialog) {
+                AddMedicineDialog(
+                    initialName = state.addMedicinePrefillName,
+                    initialSalt = state.addMedicinePrefillSalt,
+                    onDismiss = viewModel::dismissAddMedicineDialog,
+                    onConfirm = viewModel::addUserMedicine
+                )
+            }
+
+            if (showLogoutConfirm) {
+                AlertDialog(
+                    onDismissRequest = { showLogoutConfirm = false },
+                    containerColor = ElevatedSurface,
+                    title = { Text("Log Out of MedMesh?", color = TextPrimary) },
+                    text = {
+                        Text(
+                            text = "Signed in as $userEmail.\nLog out now to switch accounts or sign in as a different user.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary
+                        )
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                showLogoutConfirm = false
+                                signOutFromGoogle(
+                                    credentialManager = credentialManager,
+                                    scope = scope,
+                                    onBeforeSignOut = { viewModel.prepareForSignOut() }
+                                )
+                            },
+                            modifier = Modifier.testTag("confirm_logout_button"),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = CrimsonCoral,
+                                contentColor = TextPrimary
+                            )
+                        ) {
+                            Text("Log Out", fontWeight = FontWeight.Bold)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showLogoutConfirm = false }) {
+                            Text("Cancel", color = TextSecondary)
+                        }
+                    }
                 )
             }
         }

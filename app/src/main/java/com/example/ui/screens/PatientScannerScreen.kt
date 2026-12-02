@@ -58,6 +58,7 @@ fun PatientScannerScreen(
     onLanguageChange: (AppLanguage) -> Unit,
     onLabInputChange: (String) -> Unit,
     onTranslateLabText: () -> Unit,
+    onAddScannedMedicine: (MedicineAnalysis) -> Unit = {},
     onNotify: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -401,6 +402,18 @@ fun PatientScannerScreen(
                                             Spacer(Modifier.width(6.dp))
                                             Text("WhatsApp / Share", fontWeight = FontWeight.Bold)
                                         }
+                                    }
+                                    OutlinedButton(
+                                        onClick = { onAddScannedMedicine(med) },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .testTag("scanner_add_medicine_button"),
+                                        border = BorderStroke(1.dp, BioluminescentEmerald)
+                                    ) {
+                                        Icon(Icons.Filled.Medication, contentDescription = null, tint = BioluminescentEmerald, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Add '${med.brandName}' to My Medicines", color = BioluminescentEmerald, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }

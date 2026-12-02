@@ -115,6 +115,32 @@ service cloud.firestore {
                        );
 
       allow delete: if isAdmin() && isValidId(userId);
+
+      // Personal medicines subcollection: strict owner/admin isolation + field validation
+      match /medicines/{medId} {
+        allow get, list: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+
+        allow create, update: if isSignedIn() &&
+                                 isValidId(userId) &&
+                                 isValidId(medId) &&
+                                 (request.auth.uid == userId || isAdmin()) &&
+                                 incoming().keys().hasAll(['id', 'userId', 'name', 'salt', 'dosage', 'period', 'tabletsLeft', 'totalTablets', 'daysToExpiry', 'storageRule', 'addToDailyGuard', 'updatedAt']) &&
+                                 incoming().keys().hasOnly(['id', 'userId', 'name', 'salt', 'dosage', 'period', 'tabletsLeft', 'totalTablets', 'daysToExpiry', 'storageRule', 'addToDailyGuard', 'updatedAt']) &&
+                                 incoming().id == medId &&
+                                 incoming().userId == userId &&
+                                 incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 100 &&
+                                 incoming().salt is string && incoming().salt.size() <= 120 &&
+                                 incoming().dosage is string && incoming().dosage.size() <= 80 &&
+                                 incoming().period in ['MORNING', 'AFTERNOON', 'EVENING', 'NIGHT'] &&
+                                 incoming().tabletsLeft is int && incoming().tabletsLeft >= 0 && incoming().tabletsLeft <= 1000 &&
+                                 incoming().totalTablets is int && incoming().totalTablets >= 1 && incoming().totalTablets <= 1000 &&
+                                 incoming().daysToExpiry is int && incoming().daysToExpiry >= 0 && incoming().daysToExpiry <= 3650 &&
+                                 incoming().storageRule is string && incoming().storageRule.size() <= 120 &&
+                                 incoming().addToDailyGuard is bool &&
+                                 incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(medId) && (request.auth.uid == userId || isAdmin());
+      }
     }
 
     // Admins registry: only admins can read/write, OR an authenticated user redeeming an active AdminReference

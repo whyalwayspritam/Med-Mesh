@@ -44,6 +44,7 @@ fun ElderCareScreen(
     onTogglePillTaken: (String) -> Unit,
     onSimulateStripScan: (ElderPillSlot) -> Unit,
     onTriggerAutoRefill: (String) -> Unit,
+    onOpenAddMedicine: () -> Unit = {},
     onNotify: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -167,6 +168,18 @@ fun ElderCareScreen(
                 containerColor = CrimsonDim,
                 testTag = "elder_tile_sos",
                 onClick = { onOpenSheet(ElderSheetType.SOS_CALL) }
+            )
+        }
+
+        // Giant Tile 5: Add Medicine to Daily Pill Chart
+        item {
+            ElderGiantTile(
+                title = "5. + Add Medicine to Chart",
+                subtitle = "Add a new pill to Morning, Afternoon, Evening or Night",
+                icon = Icons.Filled.Medication,
+                accentColor = BioluminescentEmerald,
+                testTag = "elder_tile_add_medicine",
+                onClick = onOpenAddMedicine
             )
         }
     }

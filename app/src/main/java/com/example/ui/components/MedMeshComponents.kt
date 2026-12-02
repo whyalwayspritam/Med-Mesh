@@ -7,10 +7,13 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -65,6 +68,7 @@ fun MedMeshTopHeader(
     telemetry: ApiTelemetry,
     onSelectRole: (AppRole) -> Unit,
     onOpenApiDrawer: () -> Unit,
+    onLogoutClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "pulse")
@@ -92,6 +96,7 @@ fun MedMeshTopHeader(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -124,7 +129,8 @@ fun MedMeshTopHeader(
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.Bold,
                                 color = TextPrimary
-                            )
+                            ),
+                            maxLines = 1
                         )
                         Box(
                             modifier = Modifier
@@ -134,47 +140,87 @@ fun MedMeshTopHeader(
                         )
                     }
                     Text(
-                        text = "PIN 400050 • 5 km Hyperlocal Mesh",
+                        text = "PIN 400050 • 5 km Mesh",
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            // API & Cache Status Pill
-            Surface(
-                onClick = onOpenApiDrawer,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 40.dp)
-                    .testTag("api_status_button"),
-                shape = RoundedCornerShape(50),
-                color = SurfaceGlass,
-                border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.45f))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                // Compact API & Cache Status Pill
+                Surface(
+                    onClick = onOpenApiDrawer,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 40.dp)
+                        .testTag("api_status_button"),
+                    shape = RoundedCornerShape(50),
+                    color = SurfaceGlass,
+                    border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.45f))
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Bolt,
-                        contentDescription = "API & Cache Telemetry",
-                        tint = ElectricCyan,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = "${telemetry.lastLatencyMs}ms • Zero-PII",
-                        style = TabularNumberStyle.copy(
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = TextPrimary
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Bolt,
+                            contentDescription = "API & Cache Telemetry",
+                            tint = ElectricCyan,
+                            modifier = Modifier.size(15.dp)
                         )
-                    )
+                        Text(
+                            text = "${telemetry.lastLatencyMs}ms",
+                            style = TabularNumberStyle.copy(
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TextPrimary
+                            )
+                        )
+                    }
+                }
+
+                // Visible Direct Log Out Button
+                Surface(
+                    onClick = onLogoutClick,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 40.dp)
+                        .testTag("header_logout_button"),
+                    shape = RoundedCornerShape(50),
+                    color = CrimsonDim,
+                    border = BorderStroke(1.dp, CrimsonCoral.copy(alpha = 0.7f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Logout,
+                            contentDescription = "Log Out",
+                            tint = CrimsonCoral,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Logout",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp
+                            ),
+                            color = TextPrimary,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
 
-        // Prominent Role Switcher Pill (includes Admin when user has ADMIN role)
+        // Prominent Role Switcher Pill (scrollable if needed so Admin & all modes never clip)
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
@@ -184,6 +230,7 @@ fun MedMeshTopHeader(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -199,11 +246,11 @@ fun MedMeshTopHeader(
                         },
                         label = "roleBg"
                     )
-                    val contentColor = if (selected) ObsidianCanvas else TextSecondary
+                    val contentColor = if (selected) ObsidianCanvas else if (role == AppRole.ADMIN) ElderGold else TextSecondary
 
                     Box(
                         modifier = Modifier
-                            .weight(1f)
+                            .widthIn(min = 82.dp)
                             .heightIn(min = 42.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(bgColor)
@@ -213,8 +260,8 @@ fun MedMeshTopHeader(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.padding(horizontal = 4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp)
                         ) {
                             Icon(
                                 imageVector = when (role) {
@@ -225,17 +272,16 @@ fun MedMeshTopHeader(
                                 },
                                 contentDescription = null,
                                 tint = contentColor,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(15.dp)
                             )
                             Text(
                                 text = role.label,
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp
+                                    fontSize = 12.sp
                                 ),
                                 color = contentColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                maxLines = 1
                             )
                         }
                     }
@@ -411,6 +457,8 @@ fun RadarPulseCanvas(
 fun ApiStatusBottomSheet(
     telemetry: ApiTelemetry,
     userEmail: String?,
+    isAdmin: Boolean = false,
+    onOpenAdminConsole: () -> Unit = {},
     onSignOut: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -437,7 +485,7 @@ fun ApiStatusBottomSheet(
                 ) {
                     Icon(Icons.Filled.Memory, contentDescription = null, tint = ElectricCyan)
                     Text(
-                        text = "Hybrid AI & Cache Status Drawer",
+                        text = "Account, AI & Cache Drawer",
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary
                     )
@@ -464,7 +512,11 @@ fun ApiStatusBottomSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("SIGNED IN VIA GOOGLE", style = MaterialTheme.typography.labelSmall, color = BioluminescentEmerald)
+                            Text(
+                                text = if (isAdmin) "ADMINISTRATOR • GOOGLE VERIFIED" else "SIGNED IN VIA GOOGLE",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isAdmin) ElderGold else BioluminescentEmerald
+                            )
                             Text(userEmail, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
                         }
                         OutlinedButton(
@@ -472,7 +524,23 @@ fun ApiStatusBottomSheet(
                             modifier = Modifier.testTag("sign_out_button"),
                             border = BorderStroke(1.dp, CrimsonCoral)
                         ) {
-                            Text("Sign Out", color = CrimsonCoral)
+                            Text("Log Out", color = CrimsonCoral)
+                        }
+                    }
+                    if (isAdmin) {
+                        Spacer(Modifier.height(10.dp))
+                        Button(
+                            onClick = onOpenAdminConsole,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = ElderGold,
+                                contentColor = ObsidianCanvas
+                            )
+                        ) {
+                            Icon(Icons.Filled.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Open Admin Console (Add Users)", fontWeight = FontWeight.Bold)
                         }
                     }
                 }

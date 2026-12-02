@@ -233,3 +233,45 @@ test("Admin Reference redemption: authenticated user with valid active reference
     })
   );
 });
+
+test("Personal medicine vault: owner can add/read/delete own medicines; another user cannot access them", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, {
+    email: "bob@example.com",
+    email_verified: true,
+  }).firestore();
+  const now = new Date(Date.now() - 2000);
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("medicines").doc("med_1").set({
+      id: "med_1",
+      userId: ALICE_UID,
+      name: "Dolo 650",
+      salt: "Paracetamol 650 mg",
+      dosage: "1 tab after food",
+      period: "MORNING",
+      tabletsLeft: 15,
+      totalTablets: 15,
+      daysToExpiry: 180,
+      storageRule: "Store below 25°C",
+      addToDailyGuard: true,
+      updatedAt: now,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("medicines").get()
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("medicines").get()
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("medicines").doc("med_1").delete()
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("medicines").doc("med_1").delete()
+  );
+});

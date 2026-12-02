@@ -39,6 +39,9 @@ fun PatientCommandScreen(
     activePills: List<String>,
     outbreakAlerts: List<OutbreakAlert>,
     globalAnnouncement: String = "",
+    isAdmin: Boolean = false,
+    onOpenAdminConsole: () -> Unit = {},
+    onOpenAddMedicine: () -> Unit = {},
     onOpenScanner: () -> Unit,
     onOpenMesh: () -> Unit,
     onOpenVoiceAsk: () -> Unit,
@@ -143,6 +146,52 @@ fun PatientCommandScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextSecondary
                         )
+                    }
+                }
+            }
+        }
+
+        if (isAdmin) {
+            item {
+                Surface(
+                    onClick = onOpenAdminConsole,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_admin_console_button"),
+                    shape = RoundedCornerShape(16.dp),
+                    color = AmberDim,
+                    border = BorderStroke(1.dp, ElderGold.copy(alpha = 0.7f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AdminPanelSettings,
+                                contentDescription = "Admin Console",
+                                tint = ElderGold,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = "ADMIN CONSOLE • ADD & MANAGE USERS",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = ElderGold
+                                )
+                                Text(
+                                    text = "Tap to create users, manage Admin Refs & app controls",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextPrimary
+                                )
+                            }
+                        }
+                        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = ElderGold)
                     }
                 }
             }
@@ -353,28 +402,58 @@ fun PatientCommandScreen(
             }
         }
 
-        // Active Daily Pill Profile + 1-Page Doctor Prep
+        // Active Daily Pill Profile + Add Medicine + 1-Page Doctor Prep
         item {
             GlassCard {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "ACTIVE INTERACTION GUARD PROFILE",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = BioluminescentEmerald
-                        )
-                        Text(
-                            text = activePills.joinToString(" • "),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextPrimary
-                        )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "ACTIVE INTERACTION GUARD PROFILE",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = BioluminescentEmerald
+                            )
+                            Text(
+                                text = activePills.joinToString(" • "),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextPrimary
+                            )
+                        }
                     }
-                    TextButton(onClick = onOpenDoctorPrep) {
-                        Text("1-Page Prep", color = ElectricCyan)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = onOpenAddMedicine,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("home_add_medicine_button"),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = BioluminescentEmerald,
+                                contentColor = ObsidianCanvas
+                            )
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Add Medicine", fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = onOpenDoctorPrep,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, ElectricCyan)
+                        ) {
+                            Text("1-Page Prep", color = ElectricCyan)
+                        }
                     }
                 }
             }

@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.ai.HybridAiRepository
 import com.example.data.AdminRepository
 import com.example.data.MedMeshSeedData
+import com.example.data.MedicineRepository
 import com.example.model.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -84,6 +85,10 @@ data class MedMeshUiState(
 
     // Vault, Vitals & Ecosystem
     val cabinetItems: List<CabinetItem> = MedMeshSeedData.cabinetItems,
+    val customMedicines: List<UserMedicineRecord> = emptyList(),
+    val showAddMedicineDialog: Boolean = false,
+    val addMedicinePrefillName: String = "",
+    val addMedicinePrefillSalt: String = "",
     val vitals: List<VitalRecord> = MedMeshSeedData.initialVitals,
     val selectedHerb: String = "Ashwagandha",
     val showDoctorPrepSheet: Boolean = false,
@@ -112,6 +117,7 @@ data class MedMeshUiState(
 
 class MedMeshViewModel(
     private val adminRepository: AdminRepository,
+    private val medicineRepository: MedicineRepository,
     private val currentUserId: String,
     private val aiRepository: HybridAiRepository = HybridAiRepository()
 ) : ViewModel() {
@@ -124,6 +130,7 @@ class MedMeshViewModel(
     private var appConfigJob: Job? = null
     private var adminUsersJob: Job? = null
     private var adminRefsJob: Job? = null
+    private var userMedicinesJob: Job? = null
 
     private var syncSessionJob: Job? = null
 
@@ -269,6 +276,20 @@ class MedMeshViewModel(
                     }
             }
         }
+        if (userMedicinesJob == null) {
+            userMedicinesJob = viewModelScope.launch {
+                medicineRepository.observeUserMedicines(currentUserId)
+                    .catch { e ->
+                        if (e is CancellationException) throw e
+                        Log.w(TAG, "Medicines listener stopped: ${e.message}")
+                    }
+                    .collect { cloudMeds ->
+                        _uiState.update { state ->
+                            mergeCustomMedicinesIntoState(state, cloudMeds)
+                        }
+                    }
+            }
+        }
     }
 
     private fun syncAdminObservers(isAdmin: Boolean) {
@@ -315,6 +336,8 @@ class MedMeshViewModel(
         adminUsersJob = null
         adminRefsJob?.cancel()
         adminRefsJob = null
+        userMedicinesJob?.cancel()
+        userMedicinesJob = null
     }
 
     override fun onCleared() {
@@ -738,6 +761,148 @@ class MedMeshViewModel(
     }
 
     // --- Vault, Vitals & Ecosystem ---
+    fun openAddMedicineDialog(prefillName: String = "", prefillSalt: String = "") {
+        _uiState.update {
+            it.copy(
+                showAddMedicineDialog = true,
+                addMedicinePrefillName = prefillName,
+                addMedicinePrefillSalt = prefillSalt
+            )
+        }
+    }
+
+    fun dismissAddMedicineDialog() {
+        _uiState.update {
+            it.copy(
+                showAddMedicineDialog = false,
+                addMedicinePrefillName = "",
+                addMedicinePrefillSalt = ""
+            )
+        }
+    }
+
+    fun addUserMedicine(
+        name: String,
+        salt: String,
+        dosage: String,
+        period: PillPeriod,
+        tabletsCount: Int,
+        daysToExpiry: Int,
+        storageRule: String,
+        addToDailyGuard: Boolean
+    ) {
+        val tempId = "med_${System.currentTimeMillis()}"
+        val record = UserMedicineRecord(
+            id = tempId,
+            userId = currentUserId,
+            name = name.trim(),
+            salt = salt.trim(),
+            dosage = dosage.trim().ifBlank { "1 tablet daily" },
+            period = period.name,
+            tabletsLeft = tabletsCount.coerceIn(1, 1000),
+            totalTablets = tabletsCount.coerceIn(1, 1000),
+            daysToExpiry = daysToExpiry.coerceIn(0, 3650),
+            storageRule = storageRule,
+            addToDailyGuard = addToDailyGuard
+        )
+        _uiState.update { state ->
+            val updated = listOf(record) + state.customMedicines.filterNot { it.id == tempId }
+            mergeCustomMedicinesIntoState(state, updated).copy(
+                showAddMedicineDialog = false,
+                addMedicinePrefillName = "",
+                addMedicinePrefillSalt = "",
+                snackbarMessage = "${record.name} added to your Medicine Vault!"
+            )
+        }
+        viewModelScope.launch {
+            medicineRepository.saveUserMedicine(record).onFailure { err ->
+                Log.w(TAG, "Cloud medicine save fallback (kept locally): ${err.message}")
+            }
+        }
+    }
+
+    fun deleteCustomMedicine(medId: String) {
+        _uiState.update { state ->
+            val updated = state.customMedicines.filterNot { it.id == medId }
+            mergeCustomMedicinesIntoState(state, updated).copy(
+                snackbarMessage = "Medicine removed from your vault."
+            )
+        }
+        viewModelScope.launch {
+            medicineRepository.deleteUserMedicine(medId).onFailure { err ->
+                Log.w(TAG, "Cloud medicine delete warning: ${err.message}")
+            }
+        }
+    }
+
+    private fun mergeCustomMedicinesIntoState(
+        state: MedMeshUiState,
+        customMeds: List<UserMedicineRecord>
+    ): MedMeshUiState {
+        val donatedIds = state.cabinetItems.filter { it.donated }.map { it.id }.toSet()
+        val customCabinet = customMeds.map { med ->
+            CabinetItem(
+                id = med.id,
+                name = med.name,
+                salt = med.salt.ifBlank { med.dosage },
+                tabletsLeft = med.tabletsLeft,
+                totalTablets = med.totalTablets,
+                daysToExpiry = med.daysToExpiry,
+                storageRule = med.storageRule,
+                ngoEligible = med.daysToExpiry in 15..90 && med.tabletsLeft >= 5,
+                donated = med.id in donatedIds,
+                isCustom = true
+            )
+        }
+        val mergedCabinet = customCabinet + MedMeshSeedData.cabinetItems.map { seed ->
+            if (seed.id in donatedIds) seed.copy(donated = true) else seed
+        }
+
+        val customGuardLabels = customMeds
+            .filter { it.addToDailyGuard }
+            .map { med ->
+                if (med.salt.isNotBlank()) "${med.name} (${med.salt})" else med.name
+            }
+        val mergedActivePills = (customGuardLabels + MedMeshSeedData.activePatientPills).distinct()
+
+        val takenStateMap = state.elderPillSlots.associate { it.id to (it.taken to it.tabletsRemaining) }
+        val customElderSlots = customMeds
+            .filter { it.addToDailyGuard }
+            .map { med ->
+                val period = runCatching { PillPeriod.valueOf(med.period) }.getOrDefault(PillPeriod.MORNING)
+                val slotId = "custom_${med.id}"
+                val prev = takenStateMap[slotId]
+                val instruction = "${period.label} medicine (${med.name}) — ${med.dosage}."
+                ElderPillSlot(
+                    id = slotId,
+                    period = period,
+                    pillName = med.name,
+                    dosage = med.dosage,
+                    tabletsRemaining = prev?.second ?: med.tabletsLeft,
+                    pillColorHex = 0xFF00E5A3,
+                    pillShape = PillShape.OVAL,
+                    instructionsByLang = mapOf(
+                        AppLanguage.ENGLISH to instruction,
+                        AppLanguage.HINDI to instruction,
+                        AppLanguage.GUJARATI to instruction,
+                        AppLanguage.MARATHI to instruction
+                    ),
+                    taken = prev?.first ?: false
+                )
+            }
+        val seedElderSlots = MedMeshSeedData.elderPillSchedule.map { seed ->
+            val prev = takenStateMap[seed.id]
+            if (prev != null) seed.copy(taken = prev.first, tabletsRemaining = prev.second) else seed
+        }
+
+        return state.copy(
+            customMedicines = customMeds,
+            cabinetItems = mergedCabinet,
+            activePatientPills = mergedActivePills,
+            elderPillSlots = customElderSlots + seedElderSlots
+        )
+    }
+
     fun donateCabinetItem(itemId: String) {
         _uiState.update { state ->
             val updated = state.cabinetItems.map {

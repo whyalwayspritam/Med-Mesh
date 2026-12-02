@@ -61,12 +61,36 @@
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
       },
       "required": ["configId", "maintenanceMode", "allowNewRegistrations", "enableGroqAi", "enableGeminiVision", "enableElderCareMode", "enableChemistB2BMode", "globalAnnouncement", "outbreakAlertText", "updatedBy", "updatedAt"]
+    },
+    "UserMedicine": {
+      "title": "UserMedicine",
+      "description": "User-saved medicine cabinet and daily regimen entry stored at /users/{userId}/medicines/{medId}.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Medicine document ID." },
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "name": { "type": "string", "description": "Medicine brand or display name (1-100 chars)." },
+        "salt": { "type": "string", "description": "Generic salt composition." },
+        "dosage": { "type": "string", "description": "Dosage instructions." },
+        "period": { "type": "string", "enum": ["MORNING", "AFTERNOON", "EVENING", "NIGHT"], "description": "Preferred daily schedule slot." },
+        "tabletsLeft": { "type": "integer", "description": "Remaining tablet/unit count." },
+        "totalTablets": { "type": "integer", "description": "Pack total count." },
+        "daysToExpiry": { "type": "integer", "description": "Days until expiry." },
+        "storageRule": { "type": "string", "description": "Storage temperature/condition." },
+        "addToDailyGuard": { "type": "boolean", "description": "Whether to include in daily interaction guard and pill chart." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["id", "userId", "name", "salt", "dosage", "period", "tabletsLeft", "totalTablets", "daysToExpiry", "storageRule", "addToDailyGuard", "updatedAt"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "User directory, profile, and RBAC status."
+    },
+    "/users/{userId}/medicines/{medId}": {
+      "schema": { "$ref": "#/entities/UserMedicine" },
+      "description": "Personal medicine cabinet & daily pill entries owned by the user."
     },
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/AdminGrant" },
