@@ -1,0 +1,84 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "MedMesh user profile and RBAC role record stored at /users/{userId}.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID or admin-created user ID." },
+        "displayName": { "type": "string", "description": "User full name (2-60 chars)." },
+        "email": { "type": "string", "description": "User email address (3-120 chars)." },
+        "role": { "type": "string", "enum": ["USER", "ADMIN"], "description": "RBAC role." },
+        "accountMode": { "type": "string", "enum": ["PATIENT", "ELDER_CARE", "CHEMIST_B2B"], "description": "Default mode." },
+        "status": { "type": "string", "enum": ["ACTIVE", "SUSPENDED"], "description": "Account status." },
+        "createdByAdmin": { "type": "boolean", "description": "Whether an admin pre-created this record." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "email", "role", "accountMode", "status", "createdByAdmin", "createdAt", "updatedAt"]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Trusted administrator privilege record stored at /admins/{adminId}.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "UID of the administrator." },
+        "email": { "type": "string", "description": "Email of the administrator." },
+        "referenceCode": { "type": "string", "description": "Optional admin reference code used to claim admin access." },
+        "grantedBy": { "type": "string", "description": "UID or system label that granted admin access." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "AdminReference": {
+      "title": "AdminReference",
+      "description": "Admin-generated reference code enabling another authenticated user to log in as Administrator.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "description": "Alphanumeric reference code matching document ID." },
+        "label": { "type": "string", "description": "Human-readable note for this reference." },
+        "active": { "type": "boolean", "description": "Whether this reference code can currently be used." },
+        "createdByUid": { "type": "string", "description": "Creator admin UID." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["code", "label", "active", "createdByUid", "createdAt"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Global application settings controlled by administrators at /appConfig/{configId}.",
+      "type": "object",
+      "properties": {
+        "configId": { "type": "string", "description": "Config document identifier (e.g. global)." },
+        "maintenanceMode": { "type": "boolean", "description": "Locks non-admin access when true." },
+        "allowNewRegistrations": { "type": "boolean", "description": "Controls new user sign-ups." },
+        "enableGroqAi": { "type": "boolean", "description": "Enables Groq inference features." },
+        "enableGeminiVision": { "type": "boolean", "description": "Enables Gemini Vision scanning." },
+        "enableElderCareMode": { "type": "boolean", "description": "Enables Elder Care mode." },
+        "enableChemistB2BMode": { "type": "boolean", "description": "Enables Chemist B2B mode." },
+        "globalAnnouncement": { "type": "string", "description": "Banner message shown on home screen." },
+        "outbreakAlertText": { "type": "string", "description": "Admin-managed neighborhood radar notice." },
+        "updatedBy": { "type": "string", "description": "UID of last admin editor." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["configId", "maintenanceMode", "allowNewRegistrations", "enableGroqAi", "enableGeminiVision", "enableElderCareMode", "enableChemistB2BMode", "globalAnnouncement", "outbreakAlertText", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User directory, profile, and RBAC status."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Authoritative administrator privilege markers."
+    },
+    "/adminReferences/{refId}": {
+      "schema": { "$ref": "#/entities/AdminReference" },
+      "description": "Administrator login reference codes managed by admins."
+    },
+    "/appConfig/{configId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Global application configuration controlled by administrators."
+    }
+  }
+}

@@ -1,0 +1,197 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email in ['amitafamily99@gmail.com', 'pritamjana101@gmail.com'] &&
+         request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 60 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             data.role in ['USER', 'ADMIN'] &&
+             data.accountMode in ['PATIENT', 'ELDER_CARE', 'CHEMIST_B2B'] &&
+             data.status in ['ACTIVE', 'SUSPENDED'] &&
+             data.createdByAdmin is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAdminGrant(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128 &&
+             (!('referenceCode' in data) || (data.referenceCode is string && data.referenceCode.size() >= 3 && data.referenceCode.size() <= 40)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidAdminReference(data) {
+      return data.code is string && isValidId(data.code) && data.code.size() >= 4 && data.code.size() <= 40 &&
+             data.label is string && data.label.size() >= 2 && data.label.size() <= 80 &&
+             data.active is bool &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidAppConfig(data) {
+      return data.configId is string && isValidId(data.configId) &&
+             data.maintenanceMode is bool &&
+             data.allowNewRegistrations is bool &&
+             data.enableGroqAi is bool &&
+             data.enableGeminiVision is bool &&
+             data.enableElderCareMode is bool &&
+             data.enableChemistB2BMode is bool &&
+             data.globalAnnouncement is string && data.globalAnnouncement.size() <= 240 &&
+             data.outbreakAlertText is string && data.outbreakAlertText.size() <= 240 &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // 4. Collection Rules
+
+    // Users collection: PII isolated to owner or Admin; Admin can list, create, promote, suspend, delete
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'email', 'role', 'accountMode', 'status', 'createdByAdmin', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'role', 'accountMode', 'status', 'createdByAdmin', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == userId &&
+                       (
+                         isAdmin() ||
+                         (
+                           request.auth.uid == userId &&
+                           incoming().role == 'USER' &&
+                           incoming().status == 'ACTIVE' &&
+                           incoming().createdByAdmin == false
+                         )
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().createdByAdmin == existing().createdByAdmin &&
+                       (
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'role', 'accountMode', 'status', 'updatedAt'])) ||
+                         (
+                           request.auth.uid == userId &&
+                           incoming().role == existing().role &&
+                           incoming().status == existing().status &&
+                           incoming().email == existing().email &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'accountMode', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Admins registry: only admins can read/write, OR an authenticated user redeeming an active AdminReference
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(adminId) &&
+                       incoming().keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt']) &&
+                       incoming().keys().hasOnly(['uid', 'email', 'referenceCode', 'grantedBy', 'createdAt']) &&
+                       isValidAdminGrant(incoming()) &&
+                       incoming().uid == adminId &&
+                       (
+                         isAdmin() ||
+                         (
+                           request.auth.uid == adminId &&
+                           'referenceCode' in incoming() &&
+                           isValidId(incoming().referenceCode) &&
+                           exists(/databases/$(database)/documents/adminReferences/$(incoming().referenceCode)) &&
+                           get(/databases/$(database)/documents/adminReferences/$(incoming().referenceCode)).data.active == true
+                         )
+                       );
+
+      allow update: if isAdmin() && isValidId(adminId) && isValidAdminGrant(incoming()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['email', 'referenceCode', 'grantedBy']);
+
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    // Admin login reference codes: readable by exact ID for redemption, listed/managed exclusively by Admins
+    match /adminReferences/{refId} {
+      allow get: if isSignedIn() && isValidId(refId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+                       isValidId(refId) &&
+                       incoming().keys().hasAll(['code', 'label', 'active', 'createdByUid', 'createdAt']) &&
+                       incoming().keys().hasOnly(['code', 'label', 'active', 'createdByUid', 'createdAt']) &&
+                       isValidAdminReference(incoming()) &&
+                       incoming().code == refId &&
+                       incoming().createdByUid == request.auth.uid;
+
+      allow update: if isAdmin() &&
+                       isValidId(refId) &&
+                       isValidAdminReference(incoming()) &&
+                       incoming().code == existing().code &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['label', 'active']);
+
+      allow delete: if isAdmin() && isValidId(refId);
+    }
+
+    // Global App Configuration: readable by signed-in users, writable exclusively by Admins
+    match /appConfig/{configId} {
+      allow get: if isSignedIn() && isValidId(configId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+                       isValidId(configId) &&
+                       incoming().keys().hasAll(['configId', 'maintenanceMode', 'allowNewRegistrations', 'enableGroqAi', 'enableGeminiVision', 'enableElderCareMode', 'enableChemistB2BMode', 'globalAnnouncement', 'outbreakAlertText', 'updatedBy', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['configId', 'maintenanceMode', 'allowNewRegistrations', 'enableGroqAi', 'enableGeminiVision', 'enableElderCareMode', 'enableChemistB2BMode', 'globalAnnouncement', 'outbreakAlertText', 'updatedBy', 'updatedAt']) &&
+                       isValidAppConfig(incoming()) &&
+                       incoming().configId == configId &&
+                       incoming().updatedBy == request.auth.uid;
+
+      allow update: if isAdmin() &&
+                       isValidId(configId) &&
+                       isValidAppConfig(incoming()) &&
+                       incoming().configId == existing().configId &&
+                       incoming().updatedBy == request.auth.uid &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['maintenanceMode', 'allowNewRegistrations', 'enableGroqAi', 'enableGeminiVision', 'enableElderCareMode', 'enableChemistB2BMode', 'globalAnnouncement', 'outbreakAlertText', 'updatedBy', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(configId);
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "MedMesh",
+  "description": "Hyperlocal Community Health & Medicine Mesh Network with AI medicine scanner, generic price-gap X-ray, 5 km SOS stock-ping radar, Elder Care mode, and Chemist B2B exchange.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

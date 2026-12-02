@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<resources>
+    <string name="firestore_database_id" translatable="false">ai-studio-android-medmesh-e190aeda-df94-4ef6-9171-18d1dd55c0f9</string>
+    <string name="recaptcha_site_key" translatable="false">6LcswjwuAAAAACa8KNG1v5gVz6LwbkSWAg-Xbwf4</string>
+</resources>
