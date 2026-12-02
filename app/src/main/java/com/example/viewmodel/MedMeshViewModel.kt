@@ -124,54 +124,89 @@ class MedMeshViewModel(
     private var adminUsersJob: Job? = null
     private var adminRefsJob: Job? = null
 
+    private var syncSessionJob: Job? = null
+
     init {
         startCountdownTickers()
     }
 
     fun syncAuthenticatedSession(pendingIntent: PendingAuthIntent) {
-        viewModelScope.launch {
+        syncSessionJob?.cancel()
+        syncSessionJob = viewModelScope.launch {
             _uiState.update { it.copy(isSyncingSession = true, authFailureMessage = null) }
             val result = adminRepository.bootstrapAndSyncSignedInUser(pendingIntent)
             result.fold(
                 onSuccess = { profile ->
-                    val adminAccess = profile.role == "ADMIN"
-                    val initialRole = when {
-                        pendingIntent.mode == AuthLoginMode.ADMIN_LOGIN && adminAccess -> AppRole.ADMIN
-                        pendingIntent.mode == AuthLoginMode.CREATE_USER -> when (pendingIntent.preferredAccountMode) {
-                            "ELDER_CARE" -> AppRole.ELDER_CARE
-                            "CHEMIST_B2B" -> AppRole.CHEMIST_B2B
-                            else -> AppRole.PATIENT
-                        }
-                        else -> when (profile.accountMode) {
-                            "ELDER_CARE" -> AppRole.ELDER_CARE
-                            "CHEMIST_B2B" -> AppRole.CHEMIST_B2B
-                            else -> if (adminAccess && pendingIntent.mode == AuthLoginMode.ADMIN_LOGIN) AppRole.ADMIN else AppRole.PATIENT
-                        }
-                    }
-                    _uiState.update {
-                        it.copy(
-                            currentUserProfile = profile,
-                            isAdmin = adminAccess,
-                            activeRole = initialRole,
-                            sessionVerified = true,
-                            isSyncingSession = false,
-                            authFailureMessage = null
-                        )
-                    }
-                    startCoreObservers()
-                    syncAdminObservers(adminAccess)
+                    applyVerifiedSessionProfile(
+                        profile = profile,
+                        pendingIntent = pendingIntent,
+                        cloudNotice = null
+                    )
                 },
                 onFailure = { err ->
-                    _uiState.update {
-                        it.copy(
-                            sessionVerified = false,
-                            isSyncingSession = false,
-                            authFailureMessage = err.localizedMessage ?: "Authentication verification failed."
+                    val isExplicitPolicyRejection =
+                        err is SecurityException ||
+                            err is IllegalArgumentException ||
+                            err is IllegalStateException
+                    val fallbackProfile = if (!isExplicitPolicyRejection) {
+                        adminRepository.buildFallbackProfileFromAuth(pendingIntent)
+                    } else null
+
+                    if (fallbackProfile != null &&
+                        (pendingIntent.mode != AuthLoginMode.ADMIN_LOGIN || fallbackProfile.role == "ADMIN")
+                    ) {
+                        Log.w(TAG, "Cloud profile sync fallback used: ${err.localizedMessage}", err)
+                        applyVerifiedSessionProfile(
+                            profile = fallbackProfile,
+                            pendingIntent = pendingIntent,
+                            cloudNotice = "Cloud sync limited (${err.localizedMessage ?: "offline/AppCheck"}). Signed in via Google."
                         )
+                    } else {
+                        _uiState.update {
+                            it.copy(
+                                sessionVerified = false,
+                                isSyncingSession = false,
+                                authFailureMessage = err.localizedMessage ?: "Authentication verification failed."
+                            )
+                        }
                     }
                 }
             )
         }
+    }
+
+    private fun applyVerifiedSessionProfile(
+        profile: UserProfile,
+        pendingIntent: PendingAuthIntent,
+        cloudNotice: String?
+    ) {
+        val adminAccess = profile.role == "ADMIN"
+        val initialRole = when {
+            pendingIntent.mode == AuthLoginMode.ADMIN_LOGIN && adminAccess -> AppRole.ADMIN
+            pendingIntent.mode == AuthLoginMode.CREATE_USER -> when (pendingIntent.preferredAccountMode) {
+                "ELDER_CARE" -> AppRole.ELDER_CARE
+                "CHEMIST_B2B" -> AppRole.CHEMIST_B2B
+                else -> AppRole.PATIENT
+            }
+            else -> when (profile.accountMode) {
+                "ELDER_CARE" -> AppRole.ELDER_CARE
+                "CHEMIST_B2B" -> AppRole.CHEMIST_B2B
+                else -> if (adminAccess && pendingIntent.mode == AuthLoginMode.ADMIN_LOGIN) AppRole.ADMIN else AppRole.PATIENT
+            }
+        }
+        _uiState.update {
+            it.copy(
+                currentUserProfile = profile,
+                isAdmin = adminAccess,
+                activeRole = initialRole,
+                sessionVerified = true,
+                isSyncingSession = false,
+                authFailureMessage = null,
+                snackbarMessage = cloudNotice ?: it.snackbarMessage
+            )
+        }
+        startCoreObservers()
+        syncAdminObservers(adminAccess)
     }
 
     private fun startCoreObservers() {

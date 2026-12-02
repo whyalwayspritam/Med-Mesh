@@ -83,6 +83,10 @@ class MainActivity : ComponentActivity() {
                 MedMeshTheme(elderCareMode = false) {
                     AuthScreen(
                         externalErrorMessage = authErrorBanner,
+                        onPrepareAuthIntent = { intentPayload ->
+                            authErrorBanner = null
+                            pendingAuthIntent = intentPayload
+                        },
                         onAuthSuccess = { intentPayload ->
                             authErrorBanner = null
                             pendingAuthIntent = intentPayload
@@ -144,7 +148,7 @@ private fun MedMeshAuthenticatedApp(
                 credentialManager = credentialManager,
                 scope = scope,
                 onBeforeSignOut = { viewModel.prepareForSignOut() },
-                onSignOutComplete = { onAuthRejectedSignOut(err) }
+                onBeforeFirebaseSignOut = { onAuthRejectedSignOut(err) }
             )
         }
     }

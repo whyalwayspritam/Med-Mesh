@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -59,6 +60,7 @@ private const val TAG = "Auth"
 fun AuthScreen(
     externalErrorMessage: String? = null,
     isSyncingSession: Boolean = false,
+    onPrepareAuthIntent: (PendingAuthIntent) -> Unit = {},
     onAuthSuccess: (PendingAuthIntent) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -242,6 +244,22 @@ fun AuthScreen(
                 AuthLoginMode.ADMIN_LOGIN -> ElderGold
             }
 
+            if (errorMessage != null) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = CrimsonDim,
+                    border = BorderStroke(1.dp, CrimsonCoral),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = errorMessage.orEmpty(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextPrimary,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
             GlassCard(borderColor = cardAccent.copy(alpha = 0.4f)) {
                 Text(
                     text = when (loginMode) {
@@ -384,24 +402,6 @@ fun AuthScreen(
 
                 Spacer(Modifier.height(16.dp))
 
-                if (errorMessage != null) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = CrimsonDim,
-                        border = BorderStroke(1.dp, CrimsonCoral),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 12.dp)
-                    ) {
-                        Text(
-                            text = errorMessage.orEmpty(),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextPrimary,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
-                }
-
                 Button(
                     onClick = {
                         val trimmedName = displayNameInput.trim()
@@ -426,6 +426,7 @@ fun AuthScreen(
 
                         errorMessage = null
                         isLoading = true
+                        onPrepareAuthIntent(intentPayload)
                         onGoogleSignInClicked(
                             context = context,
                             credentialManager = credentialManager,
@@ -555,6 +556,12 @@ fun attemptAutoSignIn(
     }
 }
 
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 fun onGoogleSignInClicked(
     context: Context,
     credentialManager: CredentialManager,
@@ -563,6 +570,11 @@ fun onGoogleSignInClicked(
     scope: CoroutineScope,
     onAuthCancelled: () -> Unit = {}
 ) {
+    val activity = context.findActivity()
+    if (activity == null) {
+        onAuthError("Unable to launch Google Sign-In from current screen.")
+        return
+    }
     val clientId = resolveDefaultWebClientId(context)
     if (clientId == null) {
         onAuthError("Google Sign-In configuration missing: add app/google-services.json before building the APK.")
@@ -575,7 +587,7 @@ fun onGoogleSignInClicked(
 
     scope.launch {
         try {
-            val cred = credentialManager.getCredential(context as Activity, request).credential
+            val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
                 Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
@@ -597,6 +609,7 @@ fun signOutFromGoogle(
     credentialManager: CredentialManager,
     scope: CoroutineScope,
     onBeforeSignOut: suspend () -> Unit = {},
+    onBeforeFirebaseSignOut: () -> Unit = {},
     onSignOutComplete: () -> Unit = {}
 ) {
     scope.launch {
@@ -611,6 +624,7 @@ fun signOutFromGoogle(
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to clear credential state: ${e.message}")
             } finally {
+                onBeforeFirebaseSignOut()
                 Firebase.auth.signOut()
                 onSignOutComplete()
             }

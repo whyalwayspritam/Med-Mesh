@@ -44,6 +44,27 @@ class AdminRepository(
         auth.currentUser?.uid
             ?: throw IllegalStateException("User must be signed in with Google first.")
 
+    fun buildFallbackProfileFromAuth(pendingIntent: PendingAuthIntent): UserProfile? {
+        val user = auth.currentUser ?: return null
+        val uid = user.uid
+        val email = (user.email ?: "$uid@medmesh.local").take(120)
+        val fallbackName = pendingIntent.displayName.trim()
+            .ifBlank { user.displayName?.trim().orEmpty() }
+            .ifBlank { email.substringBefore("@") }
+            .take(60)
+            .padEnd(2, '_')
+        val isRoot = isRootAdminEmail(email) && user.isEmailVerified
+        return UserProfile(
+            id = uid,
+            userId = uid,
+            displayName = fallbackName,
+            email = email,
+            role = if (isRoot) "ADMIN" else "USER",
+            accountMode = pendingIntent.preferredAccountMode.ifBlank { "PATIENT" },
+            status = "ACTIVE"
+        )
+    }
+
     suspend fun bootstrapAndSyncSignedInUser(pendingIntent: PendingAuthIntent): Result<UserProfile> {
         var path = "users"
         return try {
