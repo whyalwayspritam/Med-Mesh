@@ -39,9 +39,12 @@ jobs:
           fi
           if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
             base64 -d debug.keystore.base64 > debug.keystore
+            echo "✅ Restored matching debug.keystore from debug.keystore.base64" >> "$GITHUB_STEP_SUMMARY"
           elif [ ! -f debug.keystore ]; then
             keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            echo "⚠️ Generated fallback debug.keystore (SHA-1 may differ from Firebase OAuth client)" >> "$GITHUB_STEP_SUMMARY"
           fi
+          keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep "SHA1:" >> "$GITHUB_STEP_SUMMARY" || true
 
       - name: Set up Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4

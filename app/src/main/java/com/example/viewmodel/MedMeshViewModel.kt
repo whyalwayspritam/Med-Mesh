@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 private const val TAG = "MedMeshViewModel"
@@ -134,7 +135,9 @@ class MedMeshViewModel(
         syncSessionJob?.cancel()
         syncSessionJob = viewModelScope.launch {
             _uiState.update { it.copy(isSyncingSession = true, authFailureMessage = null) }
-            val result = adminRepository.bootstrapAndSyncSignedInUser(pendingIntent)
+            val result = withTimeoutOrNull(12_000L) {
+                adminRepository.bootstrapAndSyncSignedInUser(pendingIntent)
+            } ?: Result.failure(Exception("Cloud verification timed out."))
             result.fold(
                 onSuccess = { profile ->
                     applyVerifiedSessionProfile(
